@@ -142,6 +142,7 @@ def process(transactions):
             # Direct generation for non-buffer registers (Fixes Index 1)
             clean_t = {
                 "index": t["index"],
+                "status": "COMPLETE",
                 "mosi": t["mosi"][:4] + (t["mosi"][4:] if operation == "WRITE" else ["00"] * len(t["mosi"][4:])),
                 "miso": t["miso"][:4] + (t["miso"][4:] if operation == "READ" else ["00"] * len(t["miso"][4:]))
             }
@@ -169,9 +170,26 @@ def process(transactions):
                 # Emit when target packet size criterion is fully satisfied
                 if mosi_expected_size is not None and len(mosi_buffer[tag_idx:]) >= mosi_expected_size:
                     total_payload_len = len(mosi_buffer)
+                    # -------------------------------------------------
+                    # Output omitted SPI transactions as FRAGMENT rows
+                    # -------------------------------------------------
+
+                    for idx in mosi_contributors[:-1]:
                     
+                        output.append({
+                        
+                            "index": idx,
+
+                            "status": "FRAGMENT",
+
+                            "mosi": [],
+
+                            "miso": []
+
+                        })
                     clean_t = {
                         "index": t["index"],  # Tied to the final contributing index
+                        "status": "COMPLETE",
                         "mosi": t["mosi"][:4] + to_hex(mosi_buffer), 
                         "miso": t["miso"][:4] + ["00"] * total_payload_len 
                     }
@@ -200,9 +218,26 @@ def process(transactions):
 
                 if miso_expected_size is not None and len(miso_buffer[tag_idx:]) >= miso_expected_size:
                     total_payload_len = len(miso_buffer)
+                    # -------------------------------------------------
+                    # Output omitted SPI transactions as FRAGMENT rows
+                    # -------------------------------------------------
 
+                    for idx in miso_contributors[:-1]:
+                    
+                        output.append({
+                        
+                            "index": idx,
+
+                            "status": "FRAGMENT",
+
+                            "mosi": [],
+
+                            "miso": []
+
+                        })
                     clean_t = {
                         "index": t["index"],
+                        "status": "COMPLETE",
                         "mosi": t["mosi"][:4] + ["00"] * total_payload_len, 
                         "miso": t["miso"][:4] + to_hex(miso_buffer) 
                     }
@@ -231,11 +266,12 @@ def process(transactions):
 def save(data):
     with open(OUTPUT_FILE, "w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["Index", "Length", "MOSI", "MISO"])
+        writer.writerow(["Index","Status", "Length", "MOSI", "MISO"])
 
         for t in data:
             writer.writerow([
                 t["index"],
+                t["status"],
                 len(t["mosi"]),
                 " ".join(t["mosi"]),
                 " ".join(t["miso"])

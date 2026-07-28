@@ -30,43 +30,27 @@ No TPM command decoding happens here.
 # HELPER FUNCTIONS
 # ==========================================================
 
-
 def payload_to_int(payload):
-
-    """
-    Accept:
-
-    ["00","00","00","90"]
-
-    or
-
-    "00 00 00 90"
-
-    Convert to integer.
-    """
-
 
     if isinstance(payload, list):
 
-        hex_string = "".join(payload)
+        data = bytes.fromhex(
+            "".join(payload)
+        )
 
+    elif isinstance(payload, bytes):
+
+        data = payload
 
     else:
 
-        hex_string = payload.replace(
-            " ",
-            ""
+        raise TypeError(
+            "Unsupported payload type"
         )
 
-
-    if hex_string == "":
-
-        return 0
-
-
-    return int(
-        hex_string,
-        16
+    return int.from_bytes(
+        data,
+        byteorder="little"
     )
 
 

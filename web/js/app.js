@@ -932,6 +932,8 @@
                         "success"
                     
                     );
+                    explorerTransactions = [];
+                    selectedExplorerRow = null;
                     // Unlock Transaction Inspector
 
                     document
@@ -1298,6 +1300,10 @@
 
                             result = json.dumps({
 
+                                "index": int(row["Index"]),
+
+                                "status": row["Status"],
+                            
                                 "mosi": row["MOSI"].strip(),
 
                                 "miso": row["MISO"].strip()
@@ -1327,6 +1333,42 @@
                 }
                 
                 const data = JSON.parse(tx);
+                if(data.status === "FRAGMENT"){
+                
+                    appendToTerminal(
+                        "\n==============================================================",
+                        "system"
+                    );
+                
+                    appendToTerminal(
+                        `Transaction ${data.index}`,
+                        "success"
+                    );
+                
+                    appendToTerminal(
+                        "Status : FRAGMENT",
+                        "error"
+                    );
+                
+                    appendToTerminal("");
+                
+                    appendToTerminal(
+                        "This SPI transaction is an incomplete TPM FIFO/CRB fragment.",
+                        "system"
+                    );
+                
+                    appendToTerminal(
+                        "Decode the corresponding COMPLETE transaction.",
+                        "system"
+                    );
+                
+                    appendToTerminal(
+                        "==============================================================",
+                        "system"
+                    );
+                
+                    return;
+                }
                 const mosi = data.mosi;
                 const miso = data.miso;
 
@@ -1630,6 +1672,8 @@
                 rows.append({
             
                     "index": int(row["Index"]),
+
+                    "status": row["Status"],
             
                     "length": int(row["Length"]),
             
@@ -1643,9 +1687,8 @@
             
             `);
             
-            explorerTransactions =
-            JSON.parse(csv);
-            
+            explorerTransactions = JSON.parse(csv);
+            explorerTransactions.sort((a, b) => a.index - b.index);
         }
         function populateExplorer(){
         
@@ -1666,6 +1709,7 @@
                 const searchable = (
 
                     tx.index + " " +
+                    tx.status + " " +
                     tx.length + " " +
                     tx.mosi + " " +
                     tx.miso
@@ -1684,7 +1728,11 @@
                 );
             
                 tr.className =
-                "row-transition hover:bg-base-700/30 cursor-pointer border-l-4 border-transparent";
+                tx.status === "FRAGMENT"
+                ?
+                "row-transition hover:bg-amber-500/10 cursor-pointer border-1-4 border-amber-500/40"
+                :
+                "row-transition hover:bg-emerald-500/5 cursor-pointer border-l-4 border-emerald-500/20";
                 tr.onclick = async () => {
                 
                     if(selectedExplorerRow){
@@ -1700,8 +1748,34 @@
                     );
                 
                     selectedExplorerRow = tr;
-                
-                    await decodeExplorerTransaction(tx);
+
+                    if(tx.status === "FRAGMENT"){
+                    
+                        document.getElementById(
+                            "decoded-viewer"
+                        ).textContent =
+                    
+                    `==============================================================
+                    
+                    Transaction ${tx.index}
+                    
+                    Status : FRAGMENT
+                    
+                    --------------------------------------------------------------
+                    
+                    This SPI transaction is an incomplete TPM FIFO/CRB fragment.
+                    
+                    Decode the corresponding COMPLETE transaction
+                    to view the reconstructed TPM packet.
+                    
+                    ==============================================================`;
+                    
+                    }
+                    else{
+                    
+                        await decodeExplorerTransaction(tx);
+                    
+                    }
                 
                 };
             
@@ -1710,7 +1784,18 @@
         <td class="py-1 px-3 font-medium text-gray-500">
         ${tx.index}
         </td>
-            
+        
+        <td class="py-1 px-3">
+        
+        <span class="${
+            tx.status === "COMPLETE"
+                ? "text-emerald-400 font-semibold"
+                : "text-amber-400 font-semibold"
+        }">
+        ${tx.status}
+        </span>
+        </td>
+
         <td class="py-1 px-3 text-blue-400 font-semibold">
         ${tx.length}
         </td>
@@ -1840,13 +1925,7 @@
 
         async function openTransactionExplorer(){
 
-            if(
-                explorerTransactions.length === 0
-            ){
-            
-                await loadExplorerTransactions();
-            
-            }
+            await loadExplorerTransactions();
         
             populateExplorer();
         

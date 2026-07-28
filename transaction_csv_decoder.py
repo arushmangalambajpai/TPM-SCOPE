@@ -650,10 +650,11 @@ def main():
 
         reader=csv.DictReader(f)
 
-
+        
 
         for r in reader:
-
+            if r["Status"] == "FRAGMENT":
+                continue
 
 
             index=r["Index"]

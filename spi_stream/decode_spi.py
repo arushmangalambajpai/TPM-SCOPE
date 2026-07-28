@@ -70,6 +70,46 @@ from tpm_response_decoder import (
 
 )
 
+# ==========================================================
+# REGISTER INFORMATION
+# ==========================================================
+
+REGISTER_INFO = {
+
+    # FIFO Registers
+    "TPM_ACCESS":             (0x000, 4),
+    "TPM_INT_ENABLE":         (0x008, 4),
+    "TPM_INT_VECTOR":         (0x00C, 1),
+    "TPM_INT_STATUS":         (0x010, 4),
+    "TPM_INTF_CAPABILITY":    (0x014, 4),
+    "TPM_STS":                (0x018, 4),
+    "TPM_DATA_FIFO":          (0x024, None),
+    "TPM_INTERFACE_ID":       (0x030, 4),
+    "TPM_DATA_CSUM_ENABLE":   (0x034, 4),
+    "TPM_DATA_CSUM":          (0x038, 4),
+    "TPM_XDATA_FIFO":         (0x080, None),
+    "TPM_DID_VID":            (0xF00, 4),
+    "TPM_RID":                (0xF04, 1),
+
+    # CRB Registers
+    "TPM_LOC_STATE":          (0x000, 4),
+    "TPM_LOC_CTRL":           (0x008, 4),
+    "TPM_LOC_STS":            (0x00C, 4),
+    "TPM_CRB_INTF_ID":        (0x030, 8),
+    "TPM_CRB_CTRL_REQ":       (0x040, 4),
+    "TPM_CRB_CTRL_STS":       (0x044, 4),
+    "TPM_CRB_CTRL_CANCEL":    (0x048, 4),
+    "TPM_CRB_CTRL_START":     (0x04C, 4),
+    "TPM_CRB_INT_ENABLE":     (0x050, 4),
+    "TPM_CRB_INT_STS":        (0x054, 4),
+    "TPM_CRB_CTRL_CMD_SIZE":  (0x058, 4),
+    "TPM_CRB_CTRL_CMD_LADDR": (0x05C, 4),
+    "TPM_CRB_CTRL_CMD_HADDR": (0x060, 4),
+    "TPM_CRB_CTRL_RSP_SIZE":  (0x064, 4),
+    "TPM_CRB_CTRL_RSP_ADDR":  (0x068, 8),
+    "TPM_CRB_DATA_BUFFER":    (0x080, None),
+
+}
 
 
 # ==========================================================
@@ -90,7 +130,98 @@ def is_tpm_data_register(reg_name):
 
     ]
 
+# ==========================================================
+# PAYLOAD OFFSET RECONSTRUCTION
+# ==========================================================
 
+def offset_payload(
+        payload,
+        register_addr,
+        register_name
+    ):
+    """
+    Reconstruct a complete register image for partial
+    register accesses.
+
+    Variable-length registers are returned unchanged.
+
+    One-byte registers are returned unchanged.
+    """
+
+    info = REGISTER_INFO.get(register_name)
+
+    if info is None:
+
+        return payload
+
+
+    base_addr, register_size = info
+
+
+    #
+    # Variable-length register
+    #
+    if register_size is None:
+
+        return payload
+
+
+    #
+    # Single-byte register
+    #
+    if register_size == 1:
+
+        return payload
+
+
+    register_addr = int(
+        register_addr,
+        16
+    )
+
+
+    offset = register_addr - base_addr
+
+
+    #
+    # Invalid access
+    #
+    if offset < 0:
+
+        return payload
+
+
+    if offset + len(payload) > register_size:
+
+        return payload
+
+
+    leading_zeros = offset
+
+    trailing_zeros = (
+
+        register_size
+
+        - offset
+
+        - len(payload)
+
+    )
+
+
+    return (
+
+        ["00"] * leading_zeros
+
+        +
+
+        payload
+
+        +
+
+        ["00"] * trailing_zeros
+
+    )
 
 
 # ==========================================================
@@ -147,7 +278,11 @@ def decode_mosi(
 
         reg_name,
 
-        payload,
+        offset_payload(
+            payload,
+            register_addr,
+            reg_name
+        ),
 
         operation
 
@@ -310,13 +445,17 @@ def decode_transaction(
 
 
     decoded_payload = decode_register_payload(
-
+    
         mosi_obj.reg_name,
-
-        miso_payload,
-
+    
+        offset_payload(
+            miso_payload,
+            mosi_obj.register_addr,
+            mosi_obj.reg_name
+        ),
+    
         "READ"
-
+    
     )
 
 
