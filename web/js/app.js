@@ -1,4 +1,3 @@
-
         // Initialize Icons
         lucide.createIcons();
 
@@ -367,7 +366,7 @@
                 appendToTerminal("");
                 
                 appendToTerminal(
-                "Developed by Arush Mangalam Bajpai",
+                "Developed by ArushMangalamBajpai",
                 "system"
                 );
                 
@@ -391,12 +390,10 @@
                 );
                 
                 appendToTerminal(
-                "  Decode individual TPM transactions using raw MOSI"
+                "  Decode individual TPM transactions using raw MOSI or complete MOSI + MISO SPI data."
                 );
                 
-                appendToTerminal(
-                "  or complete MOSI + MISO SPI data."
-                );
+                
                 
                 appendToTerminal("");
                 
@@ -417,52 +414,40 @@
                 );
                 
                 appendToTerminal(
-                "  Upload a Saleae Logic Analyzer CSV to reconstruct"
+                "  Upload a Saleae Logic Analyzer CSV to reconstruct and analyze the complete TPM communication stream."
                 );
                 
-                appendToTerminal(
-                "  and analyze the complete TPM communication stream."
-                );
                 
                 appendToTerminal("");
                 
                 appendToTerminal(
-                "Step 1  - Transaction Builder"
+                "Step 1  - Transaction Builder :  Reconstructs complete SPI transactions."
                 );
                 
-                appendToTerminal(
-                "          Reconstructs complete SPI transactions."
-                );
+               
                 
                 appendToTerminal("");
                 
                 appendToTerminal(
-                "Step 2  - Transaction Decoder"
+                "Step 2  - Transaction Decoder : Decodes TPM register accesses and TPM commands."
                 );
                 
-                appendToTerminal(
-                "          Decodes TPM register accesses and TPM commands."
-                );
+                
                 
                 appendToTerminal("");
                 
                 appendToTerminal(
-                "Step 3  - TPM Command Summary"
+                "Step 3  - TPM Command Summary : Summarizes all TPM commands observed."
                 );
-                
-                appendToTerminal(
-                "          Summarizes all TPM commands observed."
-                );
+               
                 
                 appendToTerminal("");
                 
                 appendToTerminal(
-                "Step 4  - PCR Extend Summary"
+                "Step 4  - PCR Extend Summary : Lists PCR Extend operations and digests."
                 );
                 
-                appendToTerminal(
-                "          Lists PCR Extend operations and digests."
-                );
+               
                 
                 appendToTerminal("");
                 
@@ -509,12 +494,10 @@
                 );
                 
                 appendToTerminal(
-                "  For complete documentation and updates,"
+                "  For complete documentation and updates, visit the project GitHub repository : github.com/arushmangalambajpai/TPM-SCOPE"
                 );
                 
-                appendToTerminal(
-                "  visit the project GitHub repository."
-                );
+                
                 
                 appendToTerminal("");
                 
@@ -620,7 +603,7 @@
                 output.getvalue()
                 
                 `);
-                appendToTerminal(result);
+                appendToTerminal(TransactionOutputParser.format(result));
                 appendToTerminal("[OK] Decode completed successfully.\n", "success");
 
             } catch (error) {
@@ -1444,7 +1427,7 @@
                 
                 `);
 
-                appendToTerminal(result);
+                appendToTerminal(TransactionOutputParser.format(result));
 
                 appendToTerminal(
                     "[OK] Transaction inspection completed.\n",
@@ -1722,17 +1705,41 @@
                 ){
                     return;
                 }
-                const tr =
-                document.createElement(
-                    "tr"
-                );
-            
-                tr.className =
-                tx.status === "FRAGMENT"
-                ?
-                "row-transition hover:bg-amber-500/10 cursor-pointer border-1-4 border-amber-500/40"
-                :
-                "row-transition hover:bg-emerald-500/5 cursor-pointer border-l-4 border-emerald-500/20";
+                const tr = document.createElement("tr");
+
+    const bytes = tx.mosi.trim().split(/\s+/);
+
+    const isCommandOrResponse =
+        bytes.length >= 4 &&
+        bytes[1].toUpperCase() === "D4" &&
+        bytes[2].toUpperCase() === "00" &&
+        bytes[3].toUpperCase() === "24";
+
+    const isRead =
+        isCommandOrResponse &&
+        ((parseInt(bytes[0],16) & 0x80) !== 0);
+
+    if(tx.status === "FRAGMENT"){
+
+        tr.className =
+        "row-transition hover:bg-red-500/15 cursor-pointer border-l-4 border-red-500/50";
+
+    }
+    else if(isCommandOrResponse){
+
+        tr.className = isRead
+        ?
+        "row-transition hover:bg-yellow-500/10 cursor-pointer border-l-4 border-yellow-500/40"
+        :
+        "row-transition hover:bg-emerald-500/15 cursor-pointer border-l-4 border-emerald-500/40";
+
+    }
+    else{
+
+        tr.className =
+        "row-transition hover:bg-white/5 cursor-pointer border-l-4 border-white/20";
+
+    }
                 tr.onclick = async () => {
                 
                     if(selectedExplorerRow){
@@ -1788,9 +1795,17 @@
         <td class="py-1 px-3">
         
         <span class="${
-            tx.status === "COMPLETE"
-                ? "text-emerald-400 font-semibold"
-                : "text-amber-400 font-semibold"
+            tx.status === "FRAGMENT"
+            ? "text-red-400 font-semibold"
+            : (
+                isCommandOrResponse
+                ? (
+                    isRead
+                    ? "text-yellow-300 font-semibold"
+                    : "text-emerald-400 font-semibold"
+                )
+                : "text-white font-semibold"
+            )
         }">
         ${tx.status}
         </span>
@@ -1908,7 +1923,7 @@
                 document.getElementById(
                     "decoded-viewer"
                 ).textContent =
-                result;
+                TransactionOutputParser.format(result);
             
             }
         

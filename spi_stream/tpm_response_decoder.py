@@ -263,85 +263,176 @@ def manual_response_header_decode(payload):
 # ==========================================================
 # TREE DECODER
 # ==========================================================
-
-
 def get_tpmstream_tree(
         payload,
         command_code
     ):
 
+    import re
 
     if not TPMSTREAM_AVAILABLE:
 
-
         return "tpmstream unavailable"
 
+    data = payload_to_bytes(
+        payload
+    )
 
+    # command_code intentionally ignored.
+    # Response type is auto-detected by trying every TPM_CC.
 
-    try:
+    unique = {}
 
+    for cc in TPM_CC:
 
-        data = payload_to_bytes(
-            payload
-        )
+        try:
 
+            events = Auto.marshal(
 
-        cc = normalize_command_code(
-            command_code
-        )
+                tpm_type = Response,
 
+                buffer = data,
 
+                command_code = cc,
 
-        events = Auto.marshal(
+                abort_on_error = True
 
-            tpm_type = Response,
+            )
 
-            buffer = data,
+            tree = ""
 
-            command_code = cc,
+            for line in Pretty.unmarshal(events):
 
-            abort_on_error = False
+                tree += str(line)
+                tree += "\n"
 
-        )
+            # ------------------------------------------
+            # Normalize generic response type names
+            # ------------------------------------------
 
+            normalized = re.sub(
 
+                r"TPMS_RESPONSE_HANDLES_[A-Z0-9_]+",
 
-        generator = Pretty.unmarshal(
-            events
-        )
+                "TPMS_RESPONSE_HANDLES",
 
+                tree
 
-        tree = ""
+            )
 
+            normalized = re.sub(
 
-        for line in generator:
+                r"TPMS_RESPONSE_PARAMS_[A-Z0-9_]+",
 
-            tree += str(line)
+                "TPMS_RESPONSE_PARAMS",
 
-            tree += "\n"
+                normalized
 
+            )
 
+            if normalized not in unique:
 
-        return tree
+                unique[normalized] = (
 
+                    str(cc),
 
+                    tree
 
-    except Exception as e:
+                )
 
+        except Exception:
+
+            continue
+
+    if not unique:
+
+        return "Unable to generate TPM response tree."
+
+    # ------------------------------------------
+    # Only one interpretation
+    # ------------------------------------------
+
+    if len(unique) == 1:
+
+        cc, tree = next(iter(unique.values()))
+
+        # If this is a generic response,
+        # don't pretend we know the command.
+
+        if (
+            "TPMS_RESPONSE_HANDLES_" in tree
+            and
+            "TPMS_RESPONSE_PARAMS_" in tree
+        ):
+
+            tree = re.sub(
+
+                r"TPMS_RESPONSE_HANDLES_[A-Z0-9_]+",
+
+                "TPMS_RESPONSE_HANDLES",
+
+                tree
+
+            )
+
+            tree = re.sub(
+
+                r"TPMS_RESPONSE_PARAMS_[A-Z0-9_]+",
+
+                "TPMS_RESPONSE_PARAMS",
+
+                tree
+
+            )
+
+            return (
+
+                "==================================================\n"
+
+                "Generic TPM Response\n"
+
+                "(Valid for multiple TPM commands)\n"
+
+                "==================================================\n\n"
+
+                + tree
+
+            )
 
         return (
 
-            "Unable to generate TPM response tree: "
+            "==================================================\n"
 
-            +
+            f"Detected Command : {cc}\n"
 
-            str(e)
+            "==================================================\n\n"
+
+            + tree
 
         )
 
+    # ------------------------------------------
+    # Multiple genuinely different responses
+    # ------------------------------------------
 
+    output = ""
 
+    for cc, tree in unique.values():
 
+        output += (
+
+            "==================================================\n"
+
+            f"Detected Command : {cc}\n"
+
+            "==================================================\n\n"
+
+        )
+
+        output += tree
+        output += "\n"
+
+    return output
 
 # ==========================================================
 # MAIN RESPONSE DECODER
